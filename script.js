@@ -1,168 +1,178 @@
-/* Balaji Properties — vanilla JS. Business settings live here. */
-const CONFIG = {
-  whatsapp: "918105819378",
-  businessName: "Balaji Properties Pvt Ltd"
+/* Balaji Properties — site behaviour */
+const PHONE = '918105819378';
+
+/* ADD REAL LISTINGS HERE. Leave empty until you have confirmed details.
+   { title:'...', type:'Residential Sites', locality:'Gokulam', size:'30×40',
+     note:'...', image:'assets/images/listing-1.jpg' }  (note and image are optional) */
+const LISTINGS = [];
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const waURL = text => `https://wa.me/${PHONE}?text=${encodeURIComponent(text)}`;
+document.documentElement.classList.add('js');
+
+/* Header, menu, back to top */
+const header = $('#header'), burger = $('#burger'), toTop = $('#top');
+const setMenu = open => {
+  header.classList.toggle('open', open);
+  burger.setAttribute('aria-expanded', open);
+  burger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  document.body.style.overflow = open ? 'hidden' : '';
 };
+burger.addEventListener('click', () => setMenu(!header.classList.contains('open')));
+$$('#nav a').forEach(a => a.addEventListener('click', () => setMenu(false)));
+addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+matchMedia('(min-width:1180px)').addEventListener('change', () => setMenu(false));
+const onScroll = () => {
+  header.classList.toggle('solid', scrollY > 40);
+  toTop.classList.toggle('show', scrollY > 700);
+};
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+toTop.addEventListener('click', () => scrollTo({ top: 0 }));
 
-const $ = (s, r = document) => r.querySelector(s);
-const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const waLink = text => `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(text)}`;
-
-/* ---------- Image fallbacks (local file -> online source -> gradient) ---------- */
-function onImgFail(img) {
-  const fb = img.dataset.fallback;
-  if (fb && !img.dataset.tried) {
-    img.dataset.tried = "1";
-    img.removeAttribute("srcset");
-    img.src = fb;
-  } else {
-    img.classList.add("broken");
-    const fig = img.closest("figure");
-    if (fig) fig.classList.add("fail");
-  }
+/* Scroll reveal and lazy background images (.jpg overrides the .svg artwork) */
+const loadBg = el => el.style.backgroundImage =
+  `url("assets/images/${el.dataset.bg}.jpg"), url("assets/images/${el.dataset.bg}.svg")`;
+if ('IntersectionObserver' in window) {
+  const watch = (items, fn, options) => {
+    const io = new IntersectionObserver(entries => entries.forEach(e => {
+      if (e.isIntersecting) { fn(e.target); io.unobserve(e.target); }
+    }), options);
+    items.forEach(i => io.observe(i));
+  };
+  watch($$('.reveal'), el => el.classList.add('in'), { threshold: 0.05 });
+  watch($$('[data-bg]'), loadBg, { rootMargin: '400px' });
+} else {
+  $$('.reveal').forEach(el => el.classList.add('in'));
+  $$('[data-bg]').forEach(loadBg);
 }
-document.addEventListener("error", e => { if (e.target.tagName === "IMG") onImgFail(e.target); }, true);
-$$("img").forEach(img => { if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) onImgFail(img); });
 
-/* ---------- Mobile menu ---------- */
-const burger = $("#burger"), menu = $("#menu");
-function setMenu(open) {
-  menu.classList.toggle("open", open);
-  burger.setAttribute("aria-expanded", open);
-  burger.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-  document.body.classList.toggle("lock", open);
-}
-burger.addEventListener("click", () => setMenu(!menu.classList.contains("open")));
-$$("#menu a").forEach(a => a.addEventListener("click", () => setMenu(false)));
-window.addEventListener("resize", () => { if (innerWidth >= 900) setMenu(false); });
+/* Property finder */
+const state = { type: '', locality: '', size: '' };
+const search = $('#search');
+const clean = s => s.toLowerCase().replace(/[×*]/g, 'x').replace(/\s*x\s*/g, 'x').trim();
 
-/* ---------- Property finder (enquiry-based, no invented listings) ---------- */
-const TYPES = [
-  { key: "20×30", group: "plot", title: "20×30 Site", sub: "600 sq.ft", text: "Compact residential site for a first home or an investment." },
-  { key: "30×40", group: "plot", title: "30×40 Site", sub: "1,200 sq.ft", text: "A popular residential dimension across Mysuru layouts." },
-  { key: "40×60", group: "plot", title: "40×60 Site", sub: "2,400 sq.ft", text: "Generous space for a larger family home." },
-  { key: "50×80", group: "plot", title: "50×80 Site", sub: "4,000 sq.ft", text: "Large residential site for a spacious custom build." },
-  { key: "60×90", group: "plot", title: "60×90 Site", sub: "5,400 sq.ft", text: "Our largest residential dimension, for premium homes." },
-  { key: "Premium Flat", group: "flat", title: "Premium Flat", sub: "Flats & apartments", text: "Premium flats, with guided visits and document support." },
-  { key: "Commercial Land", group: "commercial", title: "Commercial Land", sub: "Commercial parcels", text: "Commercial land and parcels for business use." }
-];
-const fLoc = $("#fLoc"), fDim = $("#fDim"), results = $("#results"), statusEl = $("#fStatus");
-let group = "";
-
-function enquiryText(t, loc) {
-  const where = loc ? `in ${loc}, Mysore` : "in Mysore";
-  return `Hello ${CONFIG.businessName}, I am looking for a ${t.title} ${where}. Please share the available options and arrange a site visit.`;
-}
 function render() {
-  const loc = fLoc.value, dim = fDim.value;
-  const list = TYPES.filter(t => dim ? t.key === dim : group ? t.group === group : true);
-  const where = loc || "All Mysuru areas";
-  statusEl.textContent = list.length
-    ? `Showing ${list.length} property ${list.length === 1 ? "type" : "types"} · ${where}`
-    : "No matching property type. Try resetting the filters.";
-  results.innerHTML = list.map(t => `
-    <article class="rc">
-      <h4>${t.title}</h4>
-      <div class="sub">${t.sub}${loc ? " · " + loc : ""}</div>
-      <p>${t.text}</p>
-      <a class="btn wa-btn" href="${waLink(enquiryText(t, loc))}" target="_blank" rel="noopener">
-        <svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg>Enquire on WhatsApp</a>
-    </article>`).join("");
+  if (state.type === 'Premium Flats') state.size = '';
+  $$('[data-filter]').forEach(group => $$('.chip', group).forEach(c => {
+    c.setAttribute('aria-pressed', state[group.dataset.filter] === c.dataset.value);
+    if (group.dataset.filter === 'size') c.disabled = state.type === 'Premium Flats';
+  }));
+  const q = clean(search.value);
+  const chosen = Object.values(state).filter(Boolean);
+  const matches = LISTINGS.filter(p =>
+    Object.keys(state).every(k => !state[k] || p[k] === state[k]) &&
+    (!q || clean([p.title, p.type, p.locality, p.size, p.note].join(' ')).includes(q)));
+
+  const list = $('#listings');
+  list.replaceChildren(...matches.map(p => {
+    const card = document.createElement('article');
+    card.className = 'listing';
+    if (p.image) {
+      const img = Object.assign(document.createElement('img'), { src: p.image, alt: p.title, loading: 'lazy' });
+      card.append(img);
+    }
+    const add = (tag, text) => card.append(Object.assign(document.createElement(tag), { textContent: text }));
+    add('h3', p.title);
+    add('p', [p.type, p.locality, p.size, p.note].filter(Boolean).join(' · '));
+    const a = Object.assign(document.createElement('a'), {
+      className: 'link', textContent: 'Enquire →', target: '_blank', rel: 'noopener',
+      href: waURL(`Hello Balaji Properties, I am interested in: ${p.title} (${p.locality}).`) });
+    card.append(a);
+    return card;
+  }));
+
+  const wanted = [...chosen, search.value.trim()].filter(Boolean).join(', ');
+  $('#status').textContent = matches.length ? `${matches.length} listing(s) shown.`
+    : wanted ? `Your selection: ${wanted}` : '';
+  $('#enquiry-text').textContent = wanted
+    ? 'Send us this requirement and our team will tell you what is currently available.'
+    : 'Current availability is shared directly by our team.';
+  $('#enquiry-link').href = waURL('Hello Balaji Properties, I am looking for a property in Mysore.' +
+    (wanted ? ` My requirement: ${wanted}.` : '') + ' Please share what is currently available.');
 }
-$("#filterForm").addEventListener("submit", e => { e.preventDefault(); if (fDim.value) group = ""; render(); });
-$("#filterForm").addEventListener("reset", () => { group = ""; setTimeout(render); });
-$("#fAll").addEventListener("click", () => {
-  group = ""; fLoc.value = ""; fDim.value = ""; render();
-  results.scrollIntoView({ behavior: "smooth", block: "nearest" });
+$$('[data-filter] .chip').forEach(c => c.addEventListener('click', () => {
+  const key = c.parentElement.dataset.filter;
+  state[key] = state[key] === c.dataset.value ? '' : c.dataset.value;
+  render();
+}));
+$$('.category').forEach(b => b.addEventListener('click', () => {
+  state.type = b.dataset.type; render();
+  $('.finder').scrollIntoView();
+}));
+search.addEventListener('input', render);
+$('#reset').addEventListener('click', () => {
+  state.type = state.locality = state.size = ''; search.value = ''; render();
 });
-$$(".cat").forEach(c => c.addEventListener("click", () => { group = c.dataset.group; fDim.value = ""; render(); }));
-fDim.addEventListener("change", () => { if (fDim.value) group = ""; });
 render();
 
-/* ---------- Forms -> WhatsApp ---------- */
-function phoneOK(v) {
-  const d = v.replace(/[^\d+]/g, "").replace(/^\+?91(?=\d{10}$)/, "").replace(/^0(?=\d{10}$)/, "");
-  return /^[6-9]\d{9}$/.test(d);
+/* Forms */
+const today = () => {
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+$('#date').min = today();
+
+function problem(el) {
+  const v = el.value.trim();
+  if (el.required && !v) return 'Please fill in this field.';
+  if (el.hasAttribute('data-phone')) {
+    const digits = v.replace(/[\s\-()]/g, '').replace(/^(\+91|91(?=\d{10}$)|0)/, '');
+    if (!/^[6-9]\d{9}$/.test(digits)) return 'Enter a valid 10-digit Indian mobile number.';
+  }
+  if (el.type === 'date' && v < today()) return 'Choose today or a later date.';
+  return '';
 }
-function handle(form, build) {
-  const err = $(".err", form);
-  form.addEventListener("submit", e => {
+function check(el) {
+  const msg = problem(el);
+  el.setAttribute('aria-invalid', !!msg);
+  el.setAttribute('aria-describedby', el.id + '-err');
+  $('#' + el.id + '-err').textContent = msg;
+  return !msg;
+}
+$$('form').forEach(form => {
+  const fields = $$('input,select,textarea', form);
+  fields.forEach(el => el.addEventListener('input', () => {
+    if (el.getAttribute('aria-invalid') === 'true') check(el);
+  }));
+  form.addEventListener('submit', e => {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(form));
-    let bad = [];
-    $$("input,select,textarea", form).forEach(f => {
-      f.classList.remove("invalid");
-      const empty = f.required && !String(f.value).trim();
-      const badPhone = f.name === "phone" && f.value.trim() && !phoneOK(f.value);
-      if (empty || badPhone) { f.classList.add("invalid"); bad.push(f); }
-    });
-    if (bad.length) {
-      const f = bad[0];
-      err.textContent = f.name === "phone" && f.value.trim()
-        ? "Enter a valid 10-digit Indian mobile number."
-        : "Please complete the highlighted fields.";
-      f.focus();
-      return;
-    }
-    err.textContent = "";
-    window.open(waLink(build(data)), "_blank", "noopener");
+    const bad = fields.filter(el => !check(el));
+    if (bad.length) return bad[0].focus();
+    const lines = fields.filter(el => el.value.trim()).map(el =>
+      `${el.labels[0].firstChild.textContent.trim()}: ${el.value.trim()}`);
+    const url = waURL(`Hello Balaji Properties.\n*${form.dataset.title}*\n${lines.join('\n')}`);
+    const win = window.open(url, '_blank');
+    if (win) win.opener = null;
+    const note = $('.form-note', form);
+    note.innerHTML = 'Press send in WhatsApp to complete your enquiry. Did it not open? <a target="_blank" rel="noopener">Open WhatsApp</a>.';
+    $('a', note).href = url;
   });
-  form.addEventListener("input", e => e.target.classList.remove("invalid"));
-}
-handle($("#sellForm"), d => [
-  `Hello ${CONFIG.businessName}, I would like to list my property for sale.`, "",
-  `Owner Name: ${d.name}`,
-  `Phone: ${d.phone}`,
-  `Property Type: ${d.type}`,
-  `Site / Survey / Door No.: ${d.number}`,
-  `Locality: ${d.locality}`,
-  `Exact Location: ${d.location}`,
-  `Expected Price: ${d.price}`,
-  `Additional Details: ${d.details && d.details.trim() ? d.details.trim() : "-"}`
-].join("\n"));
-
-const vDate = $("#vDate");
-const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-vDate.min = today;
-handle($("#visitForm"), d => {
-  const [y, m, day] = d.date.split("-");
-  const nice = new Date(+y, +m - 1, +day).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  return [
-    `Hello ${CONFIG.businessName}, I would like to book a site visit.`, "",
-    `Name: ${d.name}`,
-    `Phone: ${d.phone}`,
-    `Property Type: ${d.type}`,
-    `Preferred Visit Date: ${nice}`,
-    "", "Please confirm the time."
-  ].join("\n");
-});
-vDate.addEventListener("change", () => { if (vDate.value && vDate.value < today) { vDate.value = ""; $(".err", $("#visitForm")).textContent = "Choose today or a future date."; } });
-
-/* ---------- Gallery lightbox ---------- */
-const lb = $("#lb"), lbImg = $("#lbImg"), lbCap = $("#lbCap"), lbX = $("#lbX");
-let lastBtn = null;
-function openLb(btn) {
-  const img = $("img", btn);
-  lastBtn = btn;
-  lbImg.src = img.currentSrc || img.src;
-  lbImg.alt = img.alt;
-  lbCap.textContent = btn.parentElement.querySelector("figcaption").textContent;
-  lb.hidden = false;
-  document.body.classList.add("lock");
-  lbX.focus();
-}
-function closeLb() {
-  lb.hidden = true;
-  lbImg.src = "";
-  document.body.classList.remove("lock");
-  if (lastBtn) lastBtn.focus();
-}
-$$(".gbtn").forEach(b => b.addEventListener("click", () => openLb(b)));
-lbX.addEventListener("click", closeLb);
-lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
-document.addEventListener("keydown", e => {
-  if (e.key !== "Escape") return;
-  if (!lb.hidden) closeLb(); else if (menu.classList.contains("open")) setMenu(false);
 });
 
-$("#yr").textContent = new Date().getFullYear();
+/* Gallery and lightbox: add assets/images/deal-1.jpg ... deal-5.jpg */
+const shots = $$('.shot'), box = $('#lightbox'), big = $('img', box);
+let current = 0;
+shots.forEach(shot => {
+  const img = $('img', shot);
+  img.onload = () => { img.hidden = false; shot.dataset.ready = '1'; };
+  img.loading = 'eager';
+  img.src = shot.dataset.src;
+});
+function show(i) {
+  current = (i + shots.length) % shots.length;
+  const s = shots[current], ready = s.dataset.ready === '1';
+  big.hidden = !ready; $('.lb-empty', box).hidden = ready;
+  if (ready) { big.src = s.dataset.src; big.alt = s.dataset.caption; }
+  $('figcaption', box).textContent = s.dataset.caption;
+}
+shots.forEach((s, i) => s.addEventListener('click', () => { show(i); box.showModal(); }));
+$('.lb-close', box).addEventListener('click', () => box.close());
+$('.prev', box).addEventListener('click', () => show(current - 1));
+$('.next', box).addEventListener('click', () => show(current + 1));
+box.addEventListener('click', e => { if (e.target === box) box.close(); });
+box.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') show(current - 1);
+  if (e.key === 'ArrowRight') show(current + 1);
+});
